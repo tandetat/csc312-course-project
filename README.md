@@ -41,11 +41,10 @@ as an algebraic data type is interesting. So, why not combine those three things
 ## Preliminary Formal Grammar
 
 ```
-t ::= Num | Bool | Option<t>
-e ::=  option<t> | num | bool | e1 + e2 | e1 - e2 | e1 * e2 | e1 / e2 |
-e1 && e2 | e1 || e2 | !e | e1 ? e2 : e3 | e1 == e2 | e1 != e2 |
-e1 = e2 | ?e1 | unwrap e1 | 
+t ::= Num | Bool | (t1) => t2
+e ::=  x | option<t> | num | bool | e1 + e2 | e1 - e2 | e1 * e2 | e1 && e2 | e1 || e2 | !e | e1 ? e2 : e3 | e1 == e2 | e1 != e2 | e1 = e2 | (x: t) => e
 
+texp ::= atom | texp1 ... texpk
 val = num | bool
 
 e1 : num
@@ -62,11 +61,6 @@ e1 : num
 e2 : num
 -------------
 e1 * e2 : num
-
-e1 : num
-e2 : num
--------------
-e1 / e2 : num
 
 e1 : bool
 e2 : bool
@@ -94,18 +88,11 @@ e2 : num
 -------------
 e1 != e2 : bool
 
-e1 : num | bool | option
-e2 : num | bool | option
+e1 : pattern
+e2 : exp
 -------------
-e1 = e2 : num | bool
+e1 = e2 : exp
 
-e1 : num | bool (t)
--------------
-?e1 : option<t>
-
-e1 : option<t>
--------------
-unwrap e1 : t
 
 ```
 
