@@ -2,11 +2,11 @@
  * I basically took the code from lab 5 and rewrote it in Rust
  */
 
-type Token = String;
+pub type Token = String;
 use regex::Regex;
 pub struct Lexer {
-    pos: usize,
-    src: String,
+    pub(crate) pos: usize,
+    pub(crate) src: String,
 }
 /** Constructs a new `Lexer` from the given `src` string. */
 impl Lexer {
@@ -17,8 +17,8 @@ impl Lexer {
         if (self.empty()) {
             panic!("Lexer error: unexpected end of input while lexing.Lexer error: unexpected end of input while lexing.")
         } else {
-          // This was the only way I found to do something like src[pos]
-          // Very convoluted by the way, Rust does not deal well with Strings
+            // This was the only way I found to do something like src[pos]
+            // Very convoluted by the way, Rust does not deal well with Strings
             self.src.chars().nth(self.pos).unwrap().to_string()
         }
     }
@@ -26,7 +26,7 @@ impl Lexer {
         self.pos += 1
     }
 
-    fn lex1(&mut self) -> Token {
+    fn lex(&mut self) -> Token {
         let leader: String = self.peek();
         if leader == "(" {
             self.advance();
@@ -54,13 +54,13 @@ impl Lexer {
             self.advance()
         }
     }
-    fn tokenize(&mut self)-> Vec<Token> {
-          const ret: Vec<Token> = Vec::new();
-          self.whitespace();
-          while (!self.empty()) {
-            ret.push(self.lex1());
+    pub fn tokenize(&mut self) -> Vec<Token> {
+        const ret: Vec<Token> = Vec::new();
+        self.whitespace();
+        while (!self.empty()) {
+            ret.push(self.lex());
             self.whitespace();
-          }
-          ret
         }
+        ret
+    }
 }
