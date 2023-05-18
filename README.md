@@ -41,11 +41,13 @@ as an algebraic data type is interesting. So, why not combine those three things
 ## Preliminary Formal Grammar
 
 ```
-t ::= num | bool | (t1) => t2
-e ::=  x | option<t> | num | bool | e1 + e2 | e1 - e2 | e1 && e2 | e1 || e2 | !e | if e1 then e2 else e3| e1 == e2 | e1 != e2 | e1 = e2 | (x: t) => e
+t ::= num | bool | [t1, t2, ..., tn] => t2
+e ::=  x | option<t> | num | bool | e1 + e2 | e1 - e2 | e1 && e2 | e1 || e2 | !e | if e1 then e2 else e3| e1 == e2 | e1 != e2 | e1 = e2 | ([x1, x2, ..., xn]: [t1, t2, ..., tn] ) => e
 
+statement: let x: t = e
 val = num | bool | (x: t) => e
 * Precendence:
+* statements 
  * val | ()
  * 
  * + | - | ! 
@@ -53,6 +55,7 @@ val = num | bool | (x: t) => e
  * == | !=
  * && | ||
  * if then else
+ * let | = | 
  * ...
 
 e1 : num
@@ -101,6 +104,7 @@ e2 : exp
 -------------
 e1 = e2 : exp
 
-
+alpha = x | _
+p ::= C alpha1 alpha2 ... alpha n
 ```
 

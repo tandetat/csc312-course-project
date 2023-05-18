@@ -7,15 +7,16 @@ use regex::Regex;
 pub struct Lexer {
     pub(crate) pos: usize,
     pub(crate) src: String,
+    // guards: [String; 4],
 }
 /** Constructs a new `Lexer` from the given `src` string. */
 impl Lexer {
-    fn empty(&self) -> bool {
+    pub fn empty(&self) -> bool {
         self.pos >= self.src.len()
     }
     fn peek(&self) -> String {
-        if (self.empty()) {
-            panic!("Lexer error: unexpected end of input while lexing.Lexer error: unexpected end of input while lexing.")
+        if self.empty() {
+            panic!("Lexer error: unexpected end of input while lexing at pos {} of source {}", self.pos, self.src);
         } else {
             // This was the only way I found to do something like src[pos]
             // Very convoluted by the way, Rust does not deal well with Strings
@@ -28,39 +29,55 @@ impl Lexer {
 
     fn lex(&mut self) -> Token {
         let leader: String = self.peek();
-        if leader == "(" {
+        if leader == "("  || leader == ")"{
             self.advance();
-            String::from("(")
-        } else if leader == ")" {
-            self.advance();
-            String::from(")")
+            leader
         } else {
             // N.B., identifiers are non-parentheses chunks of text
             let mut chk = leader;
             self.advance();
-            let mut cur: String = self.peek();
-            let re: Regex = Regex::new(r"/\S/").unwrap();
-            while !self.empty() && re.is_match(cur.as_str()) && cur != "(" && cur != ")" {
-                chk += cur.as_str();
+            let re: Regex = Regex::new(r"\S").unwrap();
+            // let num: Regex = Regex::new(r"/\d/").unwrap();
+            // && num.is_match(cur.as_str())
+            while !self.empty() && re.is_match(self.peek().as_str()) && self.peek() != "(" && self.peek()!= ")" && self.peek() != ";" && self.peek() != ":"{
+                chk += self.peek().as_str();
                 self.advance();
-                cur = self.peek();
             }
             chk.to_owned()
         }
     }
-    fn whitespace(&mut self) {
-        let re: Regex = Regex::new(r"/\S/").unwrap();
+    pub fn whitespace(&mut self) {
+        let re: Regex = Regex::new(r"\s").unwrap();
         while !self.empty() && re.is_match(self.peek().as_str()) {
             self.advance()
         }
     }
     pub fn tokenize(&mut self) -> Vec<Token> {
-        const ret: Vec<Token> = Vec::new();
+        let mut ret: Vec<Token> = Vec::new();
         self.whitespace();
-        while (!self.empty()) {
+        while !self.empty() {
             ret.push(self.lex());
             self.whitespace();
         }
         ret
     }
+}
+
+mod testing {
+    use crate::{runtime};
+
+    use super::Lexer;
+
+  #[test]
+    fn test1 (){
+        let mut lex: Lexer = Lexer {pos:0, src: String::from("1")};
+        print!("{}", lex.peek());
+        // let v = runtime::evaluate(result);
+        // match v {
+        //     crate::lang::Value::Num(n) => print!("{}", n),
+        //     crate::lang::Value::Bool(b)  => print!("{}", b),
+        //     crate::lang::Value::Nil => print!("null"),
+        // }
+    }
+
 }

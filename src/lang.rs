@@ -1,46 +1,121 @@
+use std::{collections::HashMap};
+
+
 #[derive(Debug, Clone)]
 pub enum Exp {
     Num(i32),
     Bool(bool),
     Plus(Box<Exp>, Box<Exp>),
     Subtr(Box<Exp>, Box<Exp>),
-    // Mult(Box<Exp>, Box<Exp>),
+    Mult(Box<Exp>, Box<Exp>),
     And(Box<Exp>, Box<Exp>),
     Or(Box<Exp>, Box<Exp>),
     Neg(Box<Exp>),
-    // Tertiary(Box<Exp>, Box<Exp>, Box<Exp>),
+    Var(String),
     Ife(Box<Exp>, Box<Exp>, Box<Exp>),
     Eq(Box<Exp>, Box<Exp>),
     Neq(Box<Exp>, Box<Exp>),
-    // Val(Box<Exp>),
-    // Nil,
-    // Mat(Box<Pattern>, Box<Exp>),
+    Nil,
+    Mat(Box<Pattern>, Box<Exp>),
 }
+#[derive(Debug, Clone)]
+pub enum Statement {
+    Let(String, String, Box<Exp>),
+    Exp(Box<Exp>),
+}
+#[derive(Debug, Clone)]
 pub enum Value {
     Num(i32),
     Bool(bool),
+    Nil,
 }
-// #[derive(Debug, Clone)]
-// pub enum Pattern {
-//     Val(Box<Pattern>),
-//     Nil,
-//     Var(String),
-// }
+#[derive(Debug, Clone)]
+pub enum Pattern {
+    Lp(Vec<Box<Pattern>>),
+    Var(String),
+    Val(Value),
+
+}
+#[derive(Debug, Clone)]
+pub struct Env {
+    pub(crate) outer: Option<Box<Env>>,
+    pub(crate) bindings: HashMap<String, Value>,
+}
+
+impl Env {
+    pub fn has(&self, x: String) -> bool {
+        if let Some(e) = self.outer.as_deref() {
+            self.bindings.contains_key(&x) | (e.to_owned()).has(x)
+        }else {
+            self.bindings.contains_key(&x)
+        }
+    }
+   pub fn get(&self, x: String)-> Value {
+        if self.bindings.contains_key(&x) {
+            return self.bindings.get(&x).unwrap().clone()
+        }
+    else {
+        if let Some(e) = self.outer.as_deref(){
+            return (e.to_owned()).get(x);
+        } 
+        else {
+            panic!("Runtime error: unbound variable '${x}'");
+        }
+    }
+}
+
+pub fn set (&mut self, x: String, v: Value ) {
+    if self.bindings.contains_key(&x) {
+        panic!("Runtime error:  redefinition of variable '${x}'");
+    }
+    else {
+        self.bindings.insert(x.to_string(), v);
+    }
+}
+
+pub fn update (&mut self, x: String, v: Value) {
+    if self.bindings.contains_key(&x) {
+        self.bindings.insert(x.to_string(), v);
+    } else if let Some(e) =  self.outer.as_mut() {
+        (e.to_owned()).update(x, v);
+    } else {
+        panic!("Runtime error:  redefinition of variable '${x}'");
+    }
+}
+
+pub fn extend_unit(&self, x: String, v: Value) -> Env {
+    Env {outer: Some(Box::new(self.to_owned())), bindings: HashMap::from([(x, v)]) }
+}
+
+pub fn extend_list(&self, xl: Vec<String>, vl: Vec<Value>) -> Env {
+    // Some slick functional stuff in the bindings side
+Env {outer: Some(Box::new(self.to_owned())), bindings: xl.into_iter().zip(vl.into_iter()).collect::<HashMap<_, _>>()}
+}
+}
+
+
+pub fn stmt_exp(exp: Box<Exp> )-> Box<Statement> {
+    Box::new(Statement::Exp(exp))
+}
+pub fn stmt_let(str: String, t: String, exp: Box<Exp>) -> Box<Statement> {
+    Box::new(Statement::Let(str,t, exp))
+}
 pub fn num(value: i32) -> Box<Exp> {
     Box::new(Exp::Num(value))
 }
-// pub fn exp_val(value: Box<Exp>) -> Box<Exp> {
-//     Box::new(Exp::Val(value))
-// }
-// pub fn pat_val(value: Box<Pattern>) -> Box<Pattern> {
-//     Box::new(Pattern::Val(value))
-// }
-// pub fn exp_nil() -> Box<Exp> {
-//     Box::new(Exp::Nil)
-// }
-// pub fn pat_nil() -> Box<Pattern> {
-//     Box::new(Pattern::Nil)
-// }
+pub fn pat_Lp(vec: Vec<Box<Pattern>>) -> Box<Pattern> {
+    Box::new(Pattern::Lp(vec))
+}
+pub fn pat_var(s:String) -> Box<Pattern> {
+    Box::new(Pattern::Var(s))
+}
+pub fn pat_val(v:Value) -> Box<Pattern> {
+    Box::new(Pattern::Val(v))
+}
+pub fn exp_nil() -> Box<Exp> {
+    Box::new(Exp::Nil)
+}
+
 pub fn bool(val: bool) -> Box<Exp> {
     Box::new(Exp::Bool(val))
 }
@@ -50,10 +125,10 @@ pub fn plus(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
 pub fn subtr(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
     exp_2_arg_ctor(e1, e2, Exp::Subtr)
 }
-// pub fn mult(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
-//     // Box::new(Exp::Mult(e1, e2))
-//     exp_2_arg_ctor(e1, e2, Exp::Mult)
-// }
+pub fn mult(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
+    // Box::new(Exp::Mult(e1, e2))
+    exp_2_arg_ctor(e1, e2, Exp::Mult)
+}
 pub fn and(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
     exp_2_arg_ctor(e1, e2, Exp::And)
 }
@@ -63,9 +138,9 @@ pub fn or(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
 pub fn neg(b: Box<Exp>) -> Box<Exp> {
     Box::new(Exp::Neg(b))
 }
-// pub fn tertiary(cond: Box<Exp>, e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
-//     exp_3_arg_ctor(cond, e1, e2, Exp::Tertiary)
-// }
+pub fn var(key:String) -> Box<Exp> {
+    Box::new(Exp::Var(key))
+}
 pub fn ife(cond: Box<Exp>, e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
     exp_3_arg_ctor(cond, e1, e2, Exp::Ife)
 }
@@ -75,9 +150,9 @@ pub fn eq(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
 pub fn neq(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
     exp_2_arg_ctor(e1, e2, Exp::Neq)
 }
-// pub fn mat(p: Box<Pattern>, e: Box<Exp>) -> Box<Exp> {
-//     Box::new(Exp::Mat(p, e))
-// }
+pub fn mat(p: Box<Pattern>, e: Box<Exp>) -> Box<Exp> {
+    Box::new(Exp::Mat(p, e))
+}
 pub fn exp_2_arg_ctor(
     arg1: Box<Exp>,
     arg2: Box<Exp>,
@@ -92,4 +167,89 @@ pub fn exp_3_arg_ctor(
     constr: impl Fn(Box<Exp>, Box<Exp>, Box<Exp>) -> Exp,
 ) -> Box<Exp> {
     Box::new(constr(arg1, arg2, arg3))
+}
+
+pub fn pretty_print_exp(e: Exp) -> String{
+    match e {
+        Exp::Num(n) => n.to_string(),
+        Exp::Bool(b) => b.to_string(),
+        Exp::Plus(e1, e2) => pretty_p_2arg(" + ", e1, e2),
+        Exp::Subtr(e1, e2) => pretty_p_2arg(" - ", e1, e2),
+        Exp::Mult(e1, e2) => pretty_p_2arg(" * ", e1, e2),
+        Exp::And(e1, e2) => pretty_p_2arg(" && ", e1, e2),
+        Exp::Or(e1, e2) => pretty_p_2arg(" || ", e1, e2),
+        Exp::Neg(e1) => {
+        let mut str = String::from("!");
+        
+         str.push_str(&pretty_print_exp(*e1));
+
+         str
+
+        }
+        Exp::Ife(cond, then, el) => {
+            let mut str = String::from("if ");
+            let str1 = pretty_print_exp(*cond).to_owned();
+            str.push_str(&str1);
+            str.push_str(" then ");
+            let str2 = pretty_print_exp(*then).to_owned();
+            str.push_str(&str2);
+            str.push_str(" else ");
+            let str3 = pretty_print_exp(*el).to_owned();
+            str.push_str(&str3);
+            str
+        },
+        Exp::Eq(e1, e2) => pretty_p_2arg(" == ", e1, e2),
+        Exp::Neq(e1, e2) => pretty_p_2arg(" != ", e1, e2),
+        Exp::Nil => String::from("null"),
+        Exp::Mat(p, e1) => {
+            let mut sp  = pretty_print_pat(*p).to_owned();
+            let s = pretty_print_exp(*e1).to_owned();
+            sp.push_str( " = ");
+            sp.push_str(&s);
+            sp
+        },
+        Exp::Var(x) => x,
+    }
+}
+pub fn pretty_print_stmt (s: Statement) -> String {
+    match s {
+        Statement::Let(x,t, e) => format!("let {} : {} = {}", x, t, pretty_print_exp(*e.to_owned())),
+        Statement::Exp(e) => pretty_print_exp(*e.to_owned()),
+        // Statement::SList(vec) => vec.into_iter().fold(String::new(), |mut init, s | {
+        //     init.push_str(pretty_print_stmt(*s.to_owned()).as_str());
+        //     init.write_char('\n');
+        //     init
+        // }),
+    }
+}
+fn pretty_p_2arg(op: &str, e1: Box<Exp>, e2: Box<Exp> ) -> String{
+    let mut str1 = pretty_print_exp(*e1).to_owned();
+    let str2 = pretty_print_exp(*e2).to_owned();
+    str1.push_str(op);
+    str1.push_str(&str2);
+    str1
+}
+
+pub fn pretty_print_pat(p: Pattern) -> String {
+    match p {
+        Pattern::Lp(vec) => {
+           let mut str = vec.iter().fold( String::from("["), |mut init, pat| {
+                init.push_str(pretty_print_pat(*pat.to_owned()).as_str());
+                init.push_str(", ");
+                init
+            });
+            str.push_str("]");
+            str
+        },
+        Pattern::Var(s) => s,
+        Pattern::Val(v) => pretty_print_val(v),
+    }
+}
+
+pub fn pretty_print_val(v: Value) -> String {
+    match v {
+        Value::Num(n) => n.to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Nil => String::from("null"),
+    }
 }
