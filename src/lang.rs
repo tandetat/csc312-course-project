@@ -1,7 +1,7 @@
 use std::{collections::HashMap};
 
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Exp {
     Num(i32),
     Bool(bool),
@@ -17,25 +17,94 @@ pub enum Exp {
     Neq(Box<Exp>, Box<Exp>),
     Nil,
     Mat(Box<Pattern>, Box<Exp>),
+    Records(HashMap<String, Box<Exp>>),
+    // Lambda(Vec<String>, Vec<Type>, Box<Exp>)
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Statement {
-    Let(String, String, Box<Exp>),
+    Let(String, Type, Box<Exp>),
     Exp(Box<Exp>),
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
     Num(i32),
     Bool(bool),
     Nil,
+    Rec(HashMap<String, Box<Value>>),
+    // Lambda(Vec<String>, Vec<Type>)
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pattern {
     Lp(Vec<Box<Pattern>>),
     Var(String),
     Val(Value),
 
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Type {
+    Num,
+    Bool,
+    Nil,
+    // Lambda(Vec<String>, Vec<Type>),
+    Rec(HashMap<String, Box<Type>>),
+}
+#[derive(Debug, Clone)]
+pub struct Ctx {
+    pub(crate) outer: Option<Box<Ctx>>,
+    pub(crate) bindings: HashMap<String, Type>,
+}
+
+impl Ctx {
+    pub fn has(&self, x: String) -> bool {
+        if let Some(e) = self.outer.as_deref() {
+            self.bindings.contains_key(&x) | (e.to_owned()).has(x)
+        }else {
+            self.bindings.contains_key(&x)
+        }
+    }
+   pub fn get(&self, x: String)-> Type {
+        if self.bindings.contains_key(&x) {
+            return self.bindings.get(&x).unwrap().clone()
+        }
+    else {
+        if let Some(e) = self.outer.as_deref(){
+            return (e.to_owned()).get(x);
+        } 
+        else {
+            panic!("Runtime error: unbound variable '${x}'");
+        }
+    }
+}
+
+pub fn set (&mut self, x: String, t: Type ) {
+    if self.bindings.contains_key(&x) {
+        panic!("Runtime error:  redefinition of variable '${x}'");
+    }
+    else {
+        self.bindings.insert(x.to_string(), t);
+    }
+}
+
+pub fn update (&mut self, x: String, t: Type) {
+    if self.bindings.contains_key(&x) {
+        self.bindings.insert(x.to_string(), t);
+    } else if let Some(e) =  self.outer.as_mut() {
+        (e.to_owned()).update(x, t);
+    } else {
+        panic!("Runtime error:  redefinition of variable '${x}'");
+    }
+}
+
+pub fn extend_unit(&self, x: String, t: Type) -> Ctx {
+    Ctx {outer: Some(Box::new(self.to_owned())), bindings: HashMap::from([(x, t)]) }
+}
+
+pub fn extend_list(&self, xl: Vec<String>, tl: Vec<Type>) -> Ctx {
+    // Some slick functional stuff in the bindings side
+Ctx {outer: Some(Box::new(self.to_owned())), bindings: xl.into_iter().zip(tl.into_iter()).collect::<HashMap<_, _>>()}
+}
+}
+
 #[derive(Debug, Clone)]
 pub struct Env {
     pub(crate) outer: Option<Box<Env>>,
@@ -97,7 +166,7 @@ Env {outer: Some(Box::new(self.to_owned())), bindings: xl.into_iter().zip(vl.int
 pub fn stmt_exp(exp: Box<Exp> )-> Box<Statement> {
     Box::new(Statement::Exp(exp))
 }
-pub fn stmt_let(str: String, t: String, exp: Box<Exp>) -> Box<Statement> {
+pub fn stmt_let(str: String, t: Type, exp: Box<Exp>) -> Box<Statement> {
     Box::new(Statement::Let(str,t, exp))
 }
 pub fn num(value: i32) -> Box<Exp> {
@@ -112,13 +181,43 @@ pub fn pat_var(s:String) -> Box<Pattern> {
 pub fn pat_val(v:Value) -> Box<Pattern> {
     Box::new(Pattern::Val(v))
 }
+pub fn exp_to_pat(e: Exp) -> Box<Pattern> {
+    match e {
+        Exp::Num(n) =>   pat_val(Value::Num(n)),
+        Exp::Bool(b) => pat_val(Value::Bool(b)),
+        Exp::Plus(_, _) |
+        Exp::Subtr(_, _) |
+        Exp::Mult(_, _) |
+        Exp::And(_, _) |
+        Exp::Or(_, _) |
+        Exp::Neg(_) |
+        Exp::Ife(_, _, _) |
+        Exp::Eq(_, _) |
+        Exp::Neq(_, _) => panic!("Error parsing: only values, variables, and match expressions are patterns"),
+        Exp::Var(x) =>  pat_var(x),
+        Exp::Nil =>   pat_val(Value::Nil),   
+        Exp::Mat(p, e) => panic!("Error parsing: you have a wrong match in expression {}", pretty_print_exp(*e)),
+        Exp::Records(_) => todo!(),
+    }
+    }
 pub fn exp_nil() -> Box<Exp> {
     Box::new(Exp::Nil)
 }
-
+pub fn exp_rec(fields: HashMap<String, Box<Exp>>) -> Box<Exp> {
+    Box::new(Exp::Records(fields))
+}
+pub fn val_rec(fields: HashMap<String, Box<Value>>) -> Box<Value> {
+    Box::new(Value::Rec(fields))
+}
+pub fn typ_rec(fields: HashMap<String, Box<Type>>) -> Box<Type> {
+    Box::new(Type::Rec(fields))
+}
 pub fn bool(val: bool) -> Box<Exp> {
     Box::new(Exp::Bool(val))
 }
+// pub fn lambda(vars: Vec<String>, types: Vec<Type>, e:Box<Exp>) -> Box<Exp>{
+//     Box::new(Exp::Lambda(vars,types, e))
+// }
 pub fn plus(e1: Box<Exp>, e2: Box<Exp>) -> Box<Exp> {
     exp_2_arg_ctor(e1, e2, Exp::Plus)
 }
@@ -169,6 +268,14 @@ pub fn exp_3_arg_ctor(
     Box::new(constr(arg1, arg2, arg3))
 }
 
+pub fn type_from_str(s: String) -> Box<Type> {
+    match s.as_str() {
+        "num" => Box::new(Type::Num), 
+        "bool" => Box::new(Type::Bool), 
+        "nil" => Box::new(Type::Nil), 
+        &_ => panic!("Error static typechecking: {s} is not a type.")
+    }
+}
 pub fn pretty_print_exp(e: Exp) -> String{
     match e {
         Exp::Num(n) => n.to_string(),
@@ -209,11 +316,21 @@ pub fn pretty_print_exp(e: Exp) -> String{
             sp
         },
         Exp::Var(x) => x,
+        Exp::Records(fields) => {
+            let mut str = fields.into_iter().fold(String::from("{\n"), |mut init, (s, exp)| {
+                init.push_str("\u{0020}\u{0020}\u{0020}\u{0020}");
+                init.push_str(&format!("{} : {}", s.as_str(), pretty_print_exp(*exp.to_owned())));
+                init.push('\n');
+                init
+            });
+            str.push('}');
+            str
+        } 
     }
 }
 pub fn pretty_print_stmt (s: Statement) -> String {
     match s {
-        Statement::Let(x,t, e) => format!("let {} : {} = {}", x, t, pretty_print_exp(*e.to_owned())),
+        Statement::Let(x,t, e) => format!("let {} : {} = {}", x, pretty_print_t(t), pretty_print_exp(*e.to_owned())),
         Statement::Exp(e) => pretty_print_exp(*e.to_owned()),
         // Statement::SList(vec) => vec.into_iter().fold(String::new(), |mut init, s | {
         //     init.push_str(pretty_print_stmt(*s.to_owned()).as_str());
@@ -230,6 +347,23 @@ fn pretty_p_2arg(op: &str, e1: Box<Exp>, e2: Box<Exp> ) -> String{
     str1
 }
 
+pub fn pretty_print_t(t:Type) -> String {
+    match t {
+        Type::Num => String::from("num"),
+        Type::Bool => String::from("bool"),
+        Type::Nil => String::from("nil"),
+        Type::Rec(fields) => {
+            let mut str = fields.into_iter().fold(String::from("{\n"), |mut init, (s, t)| {
+                init.push_str("\u{0020}\u{0020}\u{0020}\u{0020}");
+                init.push_str(&format!("{} : {}", s.as_str(), pretty_print_t(*t.to_owned())));
+                init.push('\n');
+                init
+            });
+            str.push('}');
+            str
+        }
+}
+}
 pub fn pretty_print_pat(p: Pattern) -> String {
     match p {
         Pattern::Lp(vec) => {
@@ -251,5 +385,15 @@ pub fn pretty_print_val(v: Value) -> String {
         Value::Num(n) => n.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Nil => String::from("null"),
+        Value::Rec(fields) => {
+            let mut str = fields.into_iter().fold(String::from("{\n"), |mut init, (s, v)| {
+                init.push_str("\u{0020}\u{0020}\u{0020}\u{0020}");
+                init.push_str(&format!("{} : {}", s.as_str(), pretty_print_val(*v.to_owned())));
+                init.push('\n');
+                init
+            });
+            str.push('}');
+            str
+        }
     }
 }

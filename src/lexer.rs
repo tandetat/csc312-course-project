@@ -29,17 +29,22 @@ impl Lexer {
 
     fn lex(&mut self) -> Token {
         let leader: String = self.peek();
-        if leader == "("  || leader == ")"{
+        // if leader == "("  || leader == ")" || self.peek() == ";" ||  self.peek() == ":"{
+        //     self.advance();
+        //     leader
+        // } 
+        if guard(leader.to_owned()) {
             self.advance();
             leader
-        } else {
+        }
+        else {
             // N.B., identifiers are non-parentheses chunks of text
             let mut chk = leader;
             self.advance();
             let re: Regex = Regex::new(r"\S").unwrap();
             // let num: Regex = Regex::new(r"/\d/").unwrap();
             // && num.is_match(cur.as_str())
-            while !self.empty() && re.is_match(self.peek().as_str()) && self.peek() != "(" && self.peek()!= ")" && self.peek() != ";" && self.peek() != ":"{
+            while !self.empty() && re.is_match(self.peek().as_str()) && !guard(self.peek()){
                 chk += self.peek().as_str();
                 self.advance();
             }
@@ -62,7 +67,12 @@ impl Lexer {
         ret
     }
 }
-
+fn guard(s: String) -> bool {
+    match s.as_str() {
+        "+" | "-" | "!" | "(" | ")" | ":" | ";" | "{" | "}" | "[" | "]" | "," => true,
+        &_ => false,
+    }
+}
 mod testing {
     use crate::{runtime};
 

@@ -4,12 +4,13 @@ use std::io::prelude::*;
 
 use lang::{pretty_print_stmt, Env, Value, pretty_print_val};
 
-use crate::runtime::*;
+use crate::{runtime::*, lang::{Ctx, Type}, typechecker::typecheck_stmt};
 
 mod lang;
 mod lexer;
 mod parser;
 mod runtime;
+mod typechecker;
 
 fn main() {
     let mut buffer = String::new();
@@ -32,7 +33,6 @@ fn main() {
         // store user input
         buffer.push_str(&last_input);
     }
-    // guards: ["(", ")", ":", ";"]
     let mut lex: lexer::Lexer = lexer::Lexer {pos:0, src: buffer };
     let tokens = lex.tokenize();
     println!("{}", tokens[tokens.len() - 1 ]);
@@ -42,15 +42,14 @@ fn main() {
 
     let iter = vec.into_iter();
     iter.clone().for_each(|s| println!("{}", pretty_print_stmt(*s.to_owned())));
-        let mut env = Box::new(Env {outer: None, bindings: HashMap::new()});
+    let mut env = Box::new(Env {outer: None, bindings: HashMap::new()});
+    let mut ctx = Box::new(Ctx {outer: None, bindings: HashMap::new()});
     iter.map( |s | {
         let v: Value;
+        (ctx, _) = typecheck_stmt(ctx.to_owned(), *s.to_owned());
         (v, env) = execute(*s.to_owned(), env.to_owned()); 
         v
     }).for_each(|v| println!("{}", pretty_print_val(v.to_owned())));
-    
-    // let val = runtime::evaluate(exp.to_owned());
-    // println!("{}", lang::pretty_print_val(val));
 
 }
 #[test]

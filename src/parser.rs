@@ -1,4 +1,6 @@
-use crate::lang::{self, Statement, Value, Env, Exp, pretty_print_pat, pretty_print_val, Pattern};
+use std::collections::HashMap;
+
+use crate::lang::*;
 use crate::lexer::{self, Token};
 use crate::runtime;
 use regex::Regex;
@@ -47,8 +49,8 @@ impl Parser {
     fn statement(&mut self) ->  Vec<Box<Statement>>  {
         let mut vec: Vec<Box<Statement>> = Vec::new();
         let current: lexer::Token = self.peek();
-
         while !self.empty() {
+            println!("another iteration of the outermost loop");
             while self.peek() == ";" {
                 println!("Chomping ;, empty? : {}", self.empty());
                 self.advance();
@@ -59,17 +61,78 @@ impl Parser {
             if self.empty() {
                 break;
             }
-            while self.peek().as_str() != "let" && self.peek() != ";" && !self.empty() {
-               vec.push(lang::stmt_exp(self.expression()));
-               println!("Returning from expression, empty? : {}", self.empty());
-               if self.empty() {
+            while self.peek() == "=" {
+                println!("I am inside match!");
+                self.advance();
+                let lhs = vec.last().unwrap().clone();
+                let pat: Box<Pattern>;
+                let rexp: Box<Exp> = self.expression();
+                let mut rhs: Box<Exp> = rexp.to_owned();
+                match *lhs {
+                    Statement::Let(_, _, _) => todo!(),
+                    Statement::Exp(e) => {
+                        match *e {
+                            Exp::Num(n) => {
+                                pat = pat_val(Value::Num(n));
+                            },
+                            Exp::Bool(b) => {
+                                pat = pat_val(Value::Bool(b));
+                            },
+                            Exp::Plus(_, _) |
+                            Exp::Subtr(_, _) |
+                            Exp::Mult(_, _) |
+                            Exp::And(_, _) |
+                            Exp::Or(_, _) |
+                            Exp::Neg(_) |
+                            Exp::Ife(_, _, _) |
+                            Exp::Eq(_, _) |
+                            Exp::Neq(_, _) => panic!("Error parsing: only values, variables, and match expressions are patterns"),
+                            Exp::Var(x) =>  {
+                                pat = pat_var(x);
+                            },   
+                            Exp::Nil =>  {
+                                    pat = pat_val(Value::Nil);
+                            },   
+                            Exp::Mat(p, e) => {
+                                let mut vec_p: Vec<Box<Pattern>> = Vec::new();
+                                pat = p;
+                                let mut exp = e;
+                                while let Exp::Mat(_p, _exp) = *exp.to_owned(){
+                                    vec_p.push(_p.to_owned());
+                                    exp = _exp;
+                                }
+                                let inner_p = exp_to_pat(*exp.to_owned());
+                                let mut output= mat(inner_p, rexp);
+                                while !vec_p.is_empty(){
+                                    output = mat(vec_p.pop().unwrap().clone(), output);
+                                }
+                                rhs = output;
+                            },
+                            Exp::Records(_) => todo!(),
+                        }
+                    },
+    
+                }
+                self.advance();
+                vec.push(stmt_exp(mat(pat, rhs)));
+            }
+            if self.empty() {
                 break;
+            }
+            while self.peek().as_str() != "let" && self.peek() != ";" && !self.empty() &&  self.peek() != "="{
+               vec.push(stmt_exp(self.expression()));
+               if self.empty() {
+                println!("Returning from expression, empty");
+                break;
+            } else {
+                println!("Returning from expression, token : {}", self.peek());
             }
             }
             if self.empty() {
                 break;
             }
             while self.peek().as_str() == "let" && !self.empty() {
+                println!("Inside let!");
                 self.advance();
                 let var_regex: Regex = Regex::new(r"\w+").unwrap();
                 let type_regex: Regex = Regex::new(r"\w+").unwrap();
@@ -81,10 +144,11 @@ impl Parser {
                     self.chomp(":");
                     t = self.peek();
                     if type_regex.is_match(t.as_str()) {
+                        let typ = type_from_str(t);
                         self.advance();
                         self.chomp("=");
                         let e = self.expression();
-                        vec.push(lang::stmt_let(key, t, e));
+                        vec.push(stmt_let(key, *typ, e));
                     }
                     else {
                         panic!(
@@ -107,64 +171,96 @@ impl Parser {
         }  
         vec
     }
-    fn expression(&mut self) -> Box<lang::Exp> {
+    fn expression(&mut self) -> Box<Exp> {
         self.ife()
+        // self.comma()
     }
-    fn primary(&mut self) -> Box<lang::Exp> {
-        println!("In primary!");
-        let current: lexer::Token = self.peek();
-        let regex_var: Regex = Regex::new(r"\w+").unwrap();
-        let regex_num: Regex = Regex::new(r"\d+").unwrap();
-        if regex_num.is_match(current.as_str()) {
-            self.advance();
-            println!("leaving primary");
-            lang::num(current.parse().unwrap())
-        } else if current == "true" {
-            self.advance();
-            println!("leaving primary");
-            lang::bool(true)
-        } else if current == "false" {
-            self.advance();
-            println!("leaving primary");
-            lang::bool(false)
-        }
-        // else if current == ";" {
-        //     self.chomp(";");
-        // }
-        else if current == "(" {
-            self.advance();
-            let expr: Box<lang::Exp> = self.expression();
-            println!("Returning from expression");
-            self.chomp(")");
-            println!("leaving primary");
-            expr
-        } else if regex_var.is_match(current.as_str()) {
-            self.advance();
-            println!("leaving primary");
-            lang::var(current) 
-        }
-        else {
-            panic!("Error parsing {current} at pos {}", self.pos)
-        }
-    }
+    // fn comma(&mut self) -> Box<Exp> {
+    //     let mut expr ;
+    //     while !self.empty() && self.peek().as_str() != "," {
+    //         expr = self.ife();
+    //         if self.empty(){
+    //            return expr;
+    //         }
+    //     }
+    //     if !self.empty() {
+    //         self.chomp(",");
+    //     }
+    //     expr
+    // }
 
-    fn equalities(&mut self) -> Box<lang::Exp> {
+    fn ife(&mut self) -> Box<Exp> {
+        //  since if does not have left side
+        let mut expr: Box<Exp> = bool(false);
+        let mut current = self.peek();
+        if current != "if" {
+            expr = self.bool_ops();
+        } else {
+            while !self.empty() && (self.peek().as_str() == "if") {
+                current = self.peek();
+                self.advance(); // move from if
+                let cond: Box<Exp> = self.bool_ops();
+                self.advance(); // skip then
+                let then: Box<Exp> = self.bool_ops();
+                self.advance(); // skip else
+                let el: Box<Exp> = self.bool_ops();
+                expr = ife(cond, then, el);
+                if self.empty() {
+                    break;
+                }
+            }
+        }
+        if self.empty() {
+            println!("Returning from ife, empty");
+        } else {
+            println!("Returning from ife, token : {}", self.peek());
+        }
+
+        expr
+    }
+    fn bool_ops(&mut self) -> Box<Exp> {
+        let mut expr = self.equalities();
+        let mut current: String;
+        while !self.empty() && (self.peek().as_str() == "&&" || self.peek().as_str() == "||") {
+            current = self.peek();
+            let lhs: Box<Exp> = expr;
+            self.advance();
+            let rhs: Box<Exp> = self.equalities();
+            match current.as_str() {
+                "&&" => expr = and(lhs, rhs),
+                "||" => expr = or(lhs, rhs),
+                &_ => {
+                    panic!("Error parsing ${current}")
+                }
+            }
+            if self.empty() {
+                break;
+            }
+        }
+        if self.empty() {
+            println!("Returning from bool_ops, empty");
+        } else {
+            println!("Returning from bool_ops, token : {}", self.peek());
+        }
+        expr
+    }
+    fn equalities(&mut self) -> Box<Exp> {
         let mut expr = self.basic_ops();
         let mut current = self.peek();
         while !self.empty() && (self.peek().as_str() == "==" || self.peek().as_str() == "!=") {
             current = self.peek();
-            let lhs: Box<lang::Exp> = expr;
+            let lhs: Box<Exp> = expr;
             println!("Define lhs");
             self.advance();
             println!("Go into rhs");
-            let rhs: Box<lang::Exp> = self.basic_ops();
+            let rhs: Box<Exp> = self.basic_ops();
             println!(
                 "Am i getting in here? {} ",
-                lang::pretty_print_exp(*rhs.to_owned())
+                pretty_print_exp(*rhs.to_owned())
             );
             match current.as_str() {
-                "==" => expr = lang::eq(lhs, rhs),
-                "!=" => expr = lang::neq(lhs, rhs),
+                "==" => expr = eq(lhs, rhs),
+                "!=" => expr = neq(lhs, rhs),
                 &_ => {
                     panic!("Error parsing ${}", self.peek())
                 }
@@ -175,12 +271,16 @@ impl Parser {
                 break;
             }
         }
-        println!("before returning from equalities, pos: {}", self.pos);
+        if self.empty() {
+            println!("Returning from equalities, empty");
+        } else {
+            println!("Returning from equalities, token : {}", self.peek());
+        }
         expr
     }
-    fn basic_ops(&mut self) -> Box<lang::Exp> {
+    fn basic_ops(&mut self) -> Box<Exp> {
         // Contengency because ! does not have left side
-        let mut expr: Box<lang::Exp> = lang::bool(false);
+        let mut expr: Box<Exp> = bool(false);
         if self.peek() != "!" {
             expr = self.primary();
         }
@@ -189,13 +289,13 @@ impl Parser {
                 || self.peek().as_str() == "-"
                 || self.peek().as_str() == "!")
         {
-            let rhs: Box<lang::Exp>;
-            let lhs: Box<lang::Exp>;
+            let rhs: Box<Exp>;
+            let lhs: Box<Exp>;
             match self.peek().as_str() {
                 "!" => {
                     self.advance();
                     rhs = self.primary();
-                    expr = lang::neg(rhs);
+                    expr = neg(rhs);
                 }
                 n @ "+" | n @ "-" => {
                     lhs = expr;
@@ -204,9 +304,9 @@ impl Parser {
                     rhs = self.primary();
 
                     match n {
-                        "+" => expr = lang::plus(lhs, rhs),
-                        // "*" => expr = lang::mult(lhs, rhs),
-                        "-" => expr = lang::subtr(lhs, rhs),
+                        "+" => expr = plus(lhs, rhs),
+                        // "*" => expr = mult(lhs, rhs),
+                        "-" => expr = subtr(lhs, rhs),
                         &_ => {
                             let tok = self.peek();
                             panic!("Error parsing ${tok}")
@@ -222,58 +322,81 @@ impl Parser {
                 break;
             }
         }
-        expr
-    }
-    fn bool_ops(&mut self) -> Box<lang::Exp> {
-        let mut expr = self.equalities();
-        println!("Returning from equalities, empty? : {}", self.empty());
-        let mut current: String;
-        while !self.empty() && (self.peek().as_str() == "&&" || self.peek().as_str() == "||") {
-            current = self.peek();
-            let lhs: Box<lang::Exp> = expr;
-            self.advance();
-            let rhs: Box<lang::Exp> = self.equalities();
-            match current.as_str() {
-                "&&" => expr = lang::and(lhs, rhs),
-                "||" => expr = lang::or(lhs, rhs),
-                &_ => {
-                    panic!("Error parsing ${current}")
-                }
-            }
-            if self.empty() {
-                break;
-            }
-        }
-        expr
-    }
-
-    fn ife(&mut self) -> Box<lang::Exp> {
-        //  since if does not have left side
-        let mut expr: Box<lang::Exp> = lang::bool(false);
-        let mut current = self.peek();
-        if current != "if" {
-            expr = self.bool_ops();
-            println!("Returning from bool ops, empty? : {}", self.empty());
+        if self.empty() {
+            println!("Returning from basic_ops, empty");
         } else {
-            while !self.empty() && (self.peek().as_str() == "if") {
-                current = self.peek();
-                self.advance(); // move from if
-                let cond: Box<lang::Exp> = self.bool_ops();
-                self.advance(); // skip then
-                let then: Box<lang::Exp> = self.bool_ops();
-                self.advance(); // skip else
-                let el: Box<lang::Exp> = self.bool_ops();
-                expr = lang::ife(cond, then, el);
-                if self.empty() {
-                    break;
-                }
-            }
+            println!("Returning from basic_ops, token : {}", self.peek());
         }
-        println!("Returning from ife, empty? : {}", self.empty());
         expr
     }
-}
+    fn primary(&mut self) -> Box<Exp> {
+        println!("In primary!");
+        let current: lexer::Token = self.peek();
+        let regex_var: Regex = Regex::new(r"\w+").unwrap();
+        let regex_num: Regex = Regex::new(r"\d+").unwrap();
+        if regex_num.is_match(current.as_str()) {
+            self.advance();
+            println!("leaving primary");
+            num(current.parse().unwrap())
+        } else if current == "true" {
+            self.advance();
+            println!("leaving primary");
+            bool(true)
+        } else if current == "false" {
+            self.advance();
+            println!("leaving primary");
+            bool(false)
+        }
+        // else if current == ";" {
+        //     self.chomp(";");
+        // }
+        else if current == "(" {
+            self.advance();
+            let expr: Box<Exp> = self.expression();
+            println!("Returning from expression");
+            self.chomp(")");
+            println!("leaving primary");
+            expr
+        } else if regex_var.is_match(current.as_str()) {
+            self.advance();
+            println!("leaving primary");
+            var(current) 
+        }
+        else if current == "{" {
+            println!("We are in a record!");
+            let mut fields:HashMap<String, Box<Exp>> = HashMap::new();
+            self.advance();
+            while !self.empty() && self.peek().as_str() != "}" {
+                if regex_var.is_match(self.peek().as_str()) {
+                    let key = self.peek();
+                    self.advance();
+                    println!("key: {key}");
+                    self.chomp(":");
+                    if !self.empty() && self.peek().as_str() != "}" &&  self.peek().as_str() != ","{
+                        let exp = self.expression();
+                        self.chomp(",");
+                        fields.insert(key, exp);
+                    }
+                    else {
+                        panic!("Error parsing record: wrong number of arguments");
+                    }
+                }
+                else {
+                    panic!("Error parsing record: expected alphanumerical string, got {}", self.peek());
+                }
+            }
+            self.chomp("}");
+            println!("Leaving a record!");
+            exp_rec(fields)
+        }
+        else {
+            panic!("Error parsing {current} at pos {}", self.pos)
+        }
+    }
 
+   
+   
+}
 mod testing {
     use crate::{lexer, runtime};
 
@@ -286,9 +409,9 @@ mod testing {
         // let result = parser.parse();
         // let v = runtime::evaluate(result);
         // match v {
-        //     crate::lang::Value::Num(n) => print!("{}", n),
-        //     crate::lang::Value::Bool(b)  => print!("{}", b),
-        //     crate::lang::Value::Nil => print!("null"),
+        //     crate::Value::Num(n) => print!("{}", n),
+        //     crate::Value::Bool(b)  => print!("{}", b),
+        //     crate::Value::Nil => print!("null"),
         // }
     }
 }

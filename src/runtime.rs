@@ -1,4 +1,4 @@
-use crate::lang::{self, Statement, Value, Env, Exp, pretty_print_pat, pretty_print_val, Pattern};
+use crate::lang::{self, Statement, Value, Env, Exp, pretty_print_pat, pretty_print_val, Pattern, val_rec};
 use crate::lang::pretty_print_exp;
 use crate::lexer;
 
@@ -10,110 +10,143 @@ pub fn evaluate(exp: Box<Exp>, env: Env) -> Value{
         Exp::Plus(e1, e2) => {
             let lhs = evaluate(e1, env.to_owned());
             let rhs = evaluate(e2, env.to_owned());
-            match (lhs, rhs) {
-                (Value::Num(a), Value::Num(b)) => Value::Num(a + b),
-                (_, Value::Bool(_)) | (Value::Bool(_), _) 
-                | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+
+            if let (Value::Num(a), Value::Num(b)) =  (lhs, rhs) {
+                Value::Num(a + b)
             }
+            else {
+                panic!("Error evaluating {s}");
+            }
+            // match (lhs, rhs) {
+            //     (Value::Num(a), Value::Num(b)) => Value::Num(a + b),
+            //     (_, Value::Bool(_)) | (Value::Bool(_), _) 
+            //     | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+            // }
         } 
         Exp::Subtr(e1, e2) => {
             let lhs = evaluate(e1, env.to_owned());
             let rhs = evaluate(e2, env.to_owned());
-            match (lhs, rhs) {
-                (Value::Num(a), Value::Num(b)) => Value::Num(a - b),
-                (_, Value::Bool(_)) | (Value::Bool(_), _)
-                 | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+
+            if let (Value::Num(a), Value::Num(b)) =  (lhs, rhs) {
+                Value::Num(a - b)
             }
+            else {
+                panic!("Error evaluating {s}");
+            }
+            // match (lhs, rhs) {
+            //     (Value::Num(a), Value::Num(b)) => Value::Num(a - b),
+            //     (_, Value::Bool(_)) | (Value::Bool(_), _)
+            //      | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+            // }
         } 
         ,
         Exp::And(e1, e2) => {
             let lhs = evaluate(e1, env.to_owned());
             let rhs = evaluate(e2, env.to_owned());
-            match (lhs, rhs) {
-                (Value::Bool(a), Value::Bool(b)) => Value::Bool(a && b),
-                (_, Value::Num(_)) | (Value::Num(_), _)   
-                | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+
+            if let (Value::Bool(a), Value::Bool(b)) =  (lhs, rhs) {
+                Value::Bool(a && b)
             }
+            else {
+                panic!("Error evaluating {s}");
+            }
+            // match (lhs, rhs) {
+            //     (Value::Bool(a), Value::Bool(b)) => Value::Bool(a && b),
+            //     (_, Value::Num(_)) | (Value::Num(_), _)   
+            //     | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+            // }
         } 
         Exp::Or(e1, e2) => {
             let lhs = evaluate(e1, env.to_owned());
             let rhs = evaluate(e2, env.to_owned());
-            match (lhs, rhs) {
-                (Value::Bool(a), Value::Bool(b)) => Value::Bool(a || b),
-                (_, Value::Num(_)) | (Value::Num(_), _)   
-                | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+
+            if let (Value::Bool(a), Value::Bool(b)) =  (lhs, rhs) {
+                Value::Bool(a || b)
             }
+            else {
+                panic!("Error evaluating {s}");
+            }
+            // match (lhs, rhs) {
+            //     (Value::Bool(a), Value::Bool(b)) => Value::Bool(a || b),
+            //     (_, Value::Num(_)) | (Value::Num(_), _)   
+            //     | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+            // }
         } 
         Exp::Neg(e) => {
-            let e = evaluate(e,env);
-            match e {
-                Value::Num(_)  | Value::Nil => panic!("Error evaluating {s}"),
-                Value::Bool(b) => Value::Bool(!b),
+            let v = evaluate(e,env);
+            if let Value::Bool(b) = v {
+                Value::Bool(!b)
             }
+            else {
+                panic!("Error evaluating {s}");
+            }
+           
         } 
         Exp::Ife(cond, then, els) => {
             let c = evaluate(cond, env.to_owned());
             let t = evaluate(then, env.to_owned());
             let el = evaluate(els, env.to_owned());
-
-            match (&t, &el) {
-                (Value::Num(_), Value::Num(_)) | (Value::Bool(_), Value::Bool(_)) => {
-                    if let Value::Bool(b) = c {
-                        match b {
-                            true => t,
-                            false => el,
-                        }
+            if let Value::Bool(b) = c {
+                if let (Value::Num(_), Value::Num(_)) | (Value::Bool(_), Value::Bool(_)) | (Value::Rec(_), Value::Rec(_)) = (t.to_owned(), el.to_owned()) {
+                    match b {
+                        true =>  return t,
+                        false => return el,
                     }
-                    else {
-                        panic!("Error evaluating {s}")
-                    }
-                },
-                (Value::Num(_), Value::Bool(_)) | (Value::Bool(_), Value::Num(_)) |
-                (Value::Num(_), Value::Nil) |
-                (Value::Bool(_), Value::Nil) |
-                (Value::Nil, Value::Num(_)) |
-                (Value::Nil, Value::Bool(_)) => {
-                    panic!("Error evaluating {s}")
-                },
-                (Value::Nil, Value::Nil) => Value::Nil,
+                } else {
+                    panic!("Error evaluating {s}");
+                }
+               
+            }else {
+                panic!("Error evaluating {s}");
             }
         },
         Exp::Eq(e1, e2) => {
             let lhs = evaluate(e1, env.to_owned());
             let rhs = evaluate(e2, env.to_owned());
-            match (lhs, rhs) {
-                (Value::Num(a), Value::Num(b)) => Value::Bool(a ==  b),
-                (Value::Bool(b1), Value::Bool(b2)) => Value::Bool(b1 ==  b2),
-                (Value::Nil, Value::Nil) => Value::Bool(true),
-                (_, Value::Bool(_)) | (Value::Bool(_), _)         
-                   | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+
+            if let  (Value::Num(a), Value::Num(b)) = (lhs.to_owned(), rhs.to_owned()) {
+                return Value::Bool(a ==  b);
+            }
+            if let  (Value::Bool(a), Value::Bool(b)) = (lhs.to_owned(), rhs.to_owned()) {
+                return Value::Bool(a ==  b);
+            }
+            else if let (Value::Nil, Value::Nil) = (lhs, rhs){
+                return  Value::Bool(true);
+            } else {
+                panic!("Error evaluating {s}")
             }
         } ,
         Exp::Neq(e1, e2) => {
             let lhs = evaluate(e1, env.to_owned());
             let rhs = evaluate(e2, env.to_owned());
-            match (lhs, rhs) {
-                (Value::Num(a), Value::Num(b)) => Value::Bool(a !=  b),
-                (Value::Bool(b1), Value::Bool(b2)) => Value::Bool(b1 !=  b2),
-                (Value::Nil, Value::Nil) => Value::Bool(false),
-                (_, Value::Bool(_)) | (Value::Bool(_), _)         
-                   | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+            if let  (Value::Num(a), Value::Num(b)) = (lhs.to_owned(), rhs.to_owned()) {
+                return Value::Bool(a !=  b);
+            }
+            if let  (Value::Bool(a), Value::Bool(b)) = (lhs.to_owned(), rhs.to_owned()) {
+                return Value::Bool(a !=  b);
+            }
+            else if let (Value::Nil, Value::Nil) = (lhs, rhs){
+                return  Value::Bool(false);
+            } else {
+                panic!("Error evaluating {s}")
             }
         } ,
         Exp::Mult(e1, e2) => {
             let lhs = evaluate(e1, env.to_owned());
             let rhs = evaluate(e2, env.to_owned());
-            match (lhs, rhs) {
-                (Value::Num(a), Value::Num(b)) => Value::Num(a * b),
-                (_, Value::Bool(_)) | (Value::Bool(_), _)         
-                   | (Value::Nil, _) | (_, Value::Nil)=> panic!("Error evaluating {s}"),
+            if let (Value::Num(a), Value::Num(b)) =  (lhs, rhs) {
+                Value::Num(a * b)
+            }
+            else {
+                panic!("Error evaluating {s}");
             }
         } ,
         Exp::Nil => Value::Nil,
         Exp::Mat(p, e) => {
             let v = evaluate(e, env.to_owned());
 
-            *pattern_match(p, Box::new(v))
+            let (output, _) = pattern_match(p, Box::new(v), env);
+            *output
 
         },
         Exp::Var(x) => {
@@ -124,18 +157,21 @@ pub fn evaluate(exp: Box<Exp>, env: Env) -> Value{
             panic!("Runtime error: unbound variable '${x}'");
         }
     }
+        Exp::Records(fields) => *val_rec(fields.into_iter().map(|(s,e)| (s, Box::new(evaluate(e, env.to_owned())))).collect()),
 }
 }
 
-pub fn pattern_match(p: Box<Pattern>, v: Box<Value> ) -> Box<Value>{
+pub fn pattern_match(p: Box<Pattern>, v: Box<Value>, env:Env ) -> (Box<Value>, Env){
     let sp = pretty_print_pat(*p.to_owned());
     let sv = pretty_print_val(*v.to_owned());
     match *p {
         Pattern::Lp(_) => todo!(),
-        Pattern::Var(_) => match *v {
-            Value::Num(_) | Value::Bool(_) =>  panic!("Error pattern matching"),
-            Value::Nil => panic!("Error pattern matching"),
+        Pattern::Var(x) =>  
+        {
+            let new_env = env.extend_unit(x, *v.to_owned());
+            (v, new_env)
         },
+       
         Pattern::Val(x) => 
         {
             match x {
@@ -145,7 +181,7 @@ pub fn pattern_match(p: Box<Pattern>, v: Box<Value> ) -> Box<Value>{
                             panic!("Error pattern matching${sp} and ${sv}")
                         }
                         else {
-                            return Box::new(Value::Num(n))
+                            return (Box::new(Value::Num(n)), env)
                         }
                        }
                        else {
@@ -158,7 +194,7 @@ pub fn pattern_match(p: Box<Pattern>, v: Box<Value> ) -> Box<Value>{
                             panic!("Error pattern matching ${sp} and ${sv}")
                         }
                         else {
-                           return Box::new(Value::Bool(b1));
+                           return (Box::new(Value::Bool(b1)), env);
                         }
                        }
                        else {
@@ -166,7 +202,8 @@ pub fn pattern_match(p: Box<Pattern>, v: Box<Value> ) -> Box<Value>{
                         panic!("Error pattern matching {sp} and ${sv}")
                        }
                 },
-                Value::Nil => Box::new(Value::Nil),
+                Value::Nil => (Box::new(Value::Nil), env),
+                Value::Rec(_) => todo!(),
             }
             }
            }
