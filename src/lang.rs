@@ -18,11 +18,12 @@ pub enum Exp {
     Nil,
     Mat(Box<Pattern>, Box<Exp>),
     Records(HashMap<String, Box<Exp>>),
+    List(Vec<Box<Exp>>),
     // Lambda(Vec<String>, Vec<Type>, Box<Exp>)
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Statement {
-    Let(String, Type, Box<Exp>),
+    Let(Vec<String>, Type, Box<Exp>),
     Exp(Box<Exp>),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +32,7 @@ pub enum Value {
     Bool(bool),
     Nil,
     Rec(HashMap<String, Box<Value>>),
+    List(Vec<Box<Value>>)
     // Lambda(Vec<String>, Vec<Type>)
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,7 +40,6 @@ pub enum Pattern {
     Lp(Vec<Box<Pattern>>),
     Var(String),
     Val(Value),
-
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Type {
@@ -47,6 +48,7 @@ pub enum Type {
     Nil,
     // Lambda(Vec<String>, Vec<Type>),
     Rec(HashMap<String, Box<Type>>),
+    List(Vec<Box<Type>>)
 }
 #[derive(Debug, Clone)]
 pub struct Ctx {
@@ -166,8 +168,8 @@ Env {outer: Some(Box::new(self.to_owned())), bindings: xl.into_iter().zip(vl.int
 pub fn stmt_exp(exp: Box<Exp> )-> Box<Statement> {
     Box::new(Statement::Exp(exp))
 }
-pub fn stmt_let(str: String, t: Type, exp: Box<Exp>) -> Box<Statement> {
-    Box::new(Statement::Let(str,t, exp))
+pub fn stmt_let(strs: Vec<String>, t: Type, exp: Box<Exp>) -> Box<Statement> {
+    Box::new(Statement::Let(strs,t, exp))
 }
 pub fn num(value: i32) -> Box<Exp> {
     Box::new(Exp::Num(value))
@@ -181,8 +183,8 @@ pub fn pat_var(s:String) -> Box<Pattern> {
 pub fn pat_val(v:Value) -> Box<Pattern> {
     Box::new(Pattern::Val(v))
 }
-pub fn exp_to_pat(e: Exp) -> Box<Pattern> {
-    match e {
+pub fn exp_to_pat(e: Box<Exp>) -> Box<Pattern> {
+    match *e {
         Exp::Num(n) =>   pat_val(Value::Num(n)),
         Exp::Bool(b) => pat_val(Value::Bool(b)),
         Exp::Plus(_, _) |
@@ -198,8 +200,20 @@ pub fn exp_to_pat(e: Exp) -> Box<Pattern> {
         Exp::Nil =>   pat_val(Value::Nil),   
         Exp::Mat(p, e) => panic!("Error parsing: you have a wrong match in expression {}", pretty_print_exp(*e)),
         Exp::Records(_) => todo!(),
+        Exp::List(l) =>  pat_Lp(l.into_iter().map(exp_to_pat).collect()),
     }
-    }
+}
+
+pub fn exp_lst(lst: Vec<Box<Exp>>) -> Box<Exp> {
+    Box::new(Exp::List(lst))
+}
+pub fn val_lst(lst: Vec<Box<Value>>) -> Box<Value> {
+    Box::new(Value::List(lst))
+}
+pub fn type_lst(lst: Vec<Box<Type>>) -> Box<Type> {
+    Box::new(Type::List(lst))
+}
+
 pub fn exp_nil() -> Box<Exp> {
     Box::new(Exp::Nil)
 }
@@ -318,25 +332,45 @@ pub fn pretty_print_exp(e: Exp) -> String{
         Exp::Var(x) => x,
         Exp::Records(fields) => {
             let mut str = fields.into_iter().fold(String::from("{\n"), |mut init, (s, exp)| {
-                init.push_str("\u{0020}\u{0020}\u{0020}\u{0020}");
+                init.push_str("\u{0020}\u{0020}\u{0020}\u{0020}"); // 4 space characters
                 init.push_str(&format!("{} : {}", s.as_str(), pretty_print_exp(*exp.to_owned())));
                 init.push('\n');
                 init
             });
             str.push('}');
             str
-        } 
+        }
+        Exp::List(l) => {
+            let mut str = l.into_iter().fold(String::from("[ "), |mut init, exp| {
+                init.push_str(&format!("{}, ",pretty_print_exp(*exp.to_owned())));
+                init
+            });
+            str.push(']');
+            str
+        },
     }
 }
 pub fn pretty_print_stmt (s: Statement) -> String {
     match s {
-        Statement::Let(x,t, e) => format!("let {} : {} = {}", x, pretty_print_t(t), pretty_print_exp(*e.to_owned())),
+        Statement::Let(x,t, e) =>  {
+            if x.len() == 1 {
+                let var = x[0].to_owned();
+
+                format!("let {}: {} = {}", var, pretty_print_t(t), pretty_print_exp(*e.to_owned()))
+            } else {
+                let iter = x.into_iter();
+                let mut str = iter.fold(String::from("let [ "), |mut init, s| {
+                        init.push_str(&format!("{}, ",s));
+                        init
+                    });
+                str.push_str(" ] : ");
+                str.push_str(&pretty_print_t(t));
+                str.push_str(" = ");
+                str.push_str(&pretty_print_exp(*e));
+                str
+            }
+        },
         Statement::Exp(e) => pretty_print_exp(*e.to_owned()),
-        // Statement::SList(vec) => vec.into_iter().fold(String::new(), |mut init, s | {
-        //     init.push_str(pretty_print_stmt(*s.to_owned()).as_str());
-        //     init.write_char('\n');
-        //     init
-        // }),
     }
 }
 fn pretty_p_2arg(op: &str, e1: Box<Exp>, e2: Box<Exp> ) -> String{
@@ -362,6 +396,14 @@ pub fn pretty_print_t(t:Type) -> String {
             str.push('}');
             str
         }
+        Type::List(l) =>  {
+            let mut str = l.into_iter().fold(String::from("[ "), |mut init, t| {
+                init.push_str(&format!("{}, ",pretty_print_t(*t.to_owned())));
+                init
+            });
+            str.push(']');
+            str
+        },
 }
 }
 pub fn pretty_print_pat(p: Pattern) -> String {
@@ -395,5 +437,13 @@ pub fn pretty_print_val(v: Value) -> String {
             str.push('}');
             str
         }
+        Value::List(l) => {
+            let mut str = l.into_iter().fold(String::from("[ "), |mut init, v| {
+                init.push_str(&format!("{}, ",pretty_print_val(*v.to_owned())));
+                init
+            });
+            str.push(']');
+            str
+        },
     }
 }

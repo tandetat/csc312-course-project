@@ -101,7 +101,7 @@ impl Parser {
                                     vec_p.push(_p.to_owned());
                                     exp = _exp;
                                 }
-                                let inner_p = exp_to_pat(*exp.to_owned());
+                                let inner_p = exp_to_pat(exp.to_owned());
                                 let mut output= mat(inner_p, rexp);
                                 while !vec_p.is_empty(){
                                     output = mat(vec_p.pop().unwrap().clone(), output);
@@ -109,6 +109,7 @@ impl Parser {
                                 rhs = output;
                             },
                             Exp::Records(_) => todo!(),
+                            Exp::List(_) => pat = exp_to_pat(e.to_owned()),
                         }
                     },
     
@@ -137,9 +138,17 @@ impl Parser {
                 let var_regex: Regex = Regex::new(r"\w+").unwrap();
                 let type_regex: Regex = Regex::new(r"\w+").unwrap();
                 let key = self.peek();
-                let t: String;
-                if var_regex.is_match(key.as_str()) {
-                    
+                let mut t: String;
+                if key.to_owned() == "[" {
+                    let vars:Vec<String> = self.parse_l_vars();
+                    self.chomp(":");
+                   let types = self.parse_l_types();
+                    self.chomp("=");
+                    let e = self.expression();
+                    vec.push(stmt_let(vars, *type_lst(types), e));
+
+                }
+                else if var_regex.is_match(key.as_str()) {
                     self.advance();
                     self.chomp(":");
                     t = self.peek();
@@ -148,7 +157,8 @@ impl Parser {
                         self.advance();
                         self.chomp("=");
                         let e = self.expression();
-                        vec.push(stmt_let(key, *typ, e));
+                        let mut vars:Vec<String> = Vec::from([key]);
+                        vec.push(stmt_let(vars, *typ, e));
                     }
                     else {
                         panic!(
@@ -171,24 +181,112 @@ impl Parser {
         }  
         vec
     }
-    fn expression(&mut self) -> Box<Exp> {
-        self.ife()
-        // self.comma()
-    }
-    // fn comma(&mut self) -> Box<Exp> {
-    //     let mut expr ;
-    //     while !self.empty() && self.peek().as_str() != "," {
-    //         expr = self.ife();
-    //         if self.empty(){
-    //            return expr;
-    //         }
-    //     }
-    //     if !self.empty() {
-    //         self.chomp(",");
-    //     }
-    //     expr
-    // }
 
+    fn parse_l_vars(&mut self) -> Vec<String> {
+        let mut vars:Vec<String> = Vec::new();
+        let var_regex: Regex = Regex::new(r"\w+").unwrap();
+        if self.peek() == "[" {
+            self.advance();
+            if self.peek() == "]" {
+                return vars;
+            }
+            while self.peek() != "]" && !self.empty(){
+                if self.peek() == "[" {
+                   let mut v = self.parse_l_vars();
+                   vars.append(&mut v);
+                } else {
+                    let lst_key = self.peek();
+                if !var_regex.is_match(lst_key.as_str()) {
+                    panic!("Error parsing: wrong type of value in the left side of let statement")
+                }
+                vars.push(lst_key);
+                self.advance();
+                }
+                if self.peek() == "]" {
+                    break;
+                } 
+                self.chomp(",");    
+            }
+            if !self.empty() {
+                self.chomp("]");
+            }
+            vars
+        }
+        else {
+            panic!("Error parsing: problem parsing list of variables at {}", self.peek());
+        }
+    }
+    fn parse_l_types(&mut self) -> Vec<Box<Type>> {
+        let mut types:Vec<Box<Type>> = Vec::new();
+        let type_regex: Regex = Regex::new(r"\w+").unwrap();
+        if self.peek() == "[" {
+            self.advance();
+            if self.peek() == "]" {
+                return types;
+            }
+            while self.peek() != "]" && !self.empty(){
+                if self.peek() == "[" {
+                   let inner_ts = self.parse_l_types();
+                   types.push(type_lst(inner_ts));
+    
+                }
+                else {
+                    let st = self.peek();
+                    if !type_regex.is_match(st.as_str()) {
+                        panic!("Error parsing list of types at {}", st);
+                    }
+                    let _t = type_from_str(st);
+                    types.push(_t);
+                    self.advance();
+                }
+                if self.peek() == "]" {
+                    break;
+                } 
+                self.chomp(",");    
+            }
+            if !self.empty() {
+                self.chomp("]");
+            }
+            types
+        }
+        else {
+            panic!("Error parsing: problem parsing list of types at {}", self.peek());
+        }
+    }
+    fn expression(&mut self) -> Box<Exp> {
+        // self.ife()
+        self.list()
+    }
+
+    fn list(&mut self) -> Box<Exp> {
+        println!("In list expression parser");
+        let mut exprs:Vec<Box<Exp>> = Vec::new();
+        let current = self.peek();
+        if current == "[" {
+            println!("Inside a list");
+            self.advance();
+            if self.peek() == "]" {
+                return exp_lst(exprs);
+            }
+            while self.peek() != "]" && !self.empty() {
+                let element = self.expression();
+                println!("List element {}", pretty_print_exp(*element.to_owned()));
+                exprs.push(element);
+                if self.empty() {
+                    return exp_lst(exprs);
+                }
+                if self.peek() == "]" {
+                    break;
+                }
+                self.chomp(",");
+            }
+            self.chomp("]");
+             exp_lst(exprs)
+        } else {
+            self.ife()
+        }
+        
+    }
     fn ife(&mut self) -> Box<Exp> {
         //  since if does not have left side
         let mut expr: Box<Exp> = bool(false);
