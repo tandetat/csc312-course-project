@@ -28,14 +28,14 @@ My language (insert name I have't come up with it) is a staticically typed (gene
 
 ### Use cases
 
-While I don't pretend to make anything fancy memory-wise, I think that having a function with
+While I don't pretend to make anything fancy memory-wise, I think that having a language with
 a simple and effective syntax while also adopting some interesting features from other languages
 will provide an interesting general option. I don't see any niche (at least right now) in which this
 language would excel on top of others.
 
 ### Motivation
 
-I like TS syntax and I find Elixir's pattern matching intersting. I also thinking Rust's choice of having Option
+I like TS syntax and I find Elixir's pattern matching interesting. I also think Rust's choice of having Option
 as an algebraic data type is interesting. So, why not combine those three things into one language and see what I get? 
 
 ## Preliminary Formal Grammar
